@@ -1,0 +1,19 @@
+{
+  "name": "Lumen – PDF Reader",
+  "short_name": "Lumen",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f5f7",
+  "theme_color": "#007aff",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "description": "Free PDF reader that translates and explains selected text the medical way.",
+  "categories": ["education", "productivity"]
+}
