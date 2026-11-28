@@ -3,7 +3,9 @@
 *Read anything. Understand everything.*
 
 A fast, free PDF reader that runs in your browser on PC and mobile, with a built-in AI that **translates and explains any text you select the way a medical teacher would**. Made for medical students, and useful for anyone who reads dense textbooks and papers.
-  Open the live app - https://assilalili.github.io/Lumen/
+  
+  
+  **[Open the live app](https://assilalili.github.io/Lumen/)**
 
 ## Features
 
