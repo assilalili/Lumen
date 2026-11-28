@@ -781,6 +781,7 @@ header button.ic,
   padding: 3px 0 0 38px;
   border: 0;
   background: none;
+  white-space: normal;
 }
 .m.a::before {
   content: "✦";
@@ -1492,4 +1493,86 @@ body:has(#chat.open) #cb {
 .kr .chk input {
   flex: none;
   min-width: 0;
+}
+
+/* markdown & table preview inside AI answers */
+.m.a .mp {
+  margin: 0.25em 0;
+}
+.m.a .mh {
+  font-weight: 700;
+  font-size: 1.06em;
+  margin: 0.7em 0 0.25em;
+  letter-spacing: -0.01em;
+}
+.m.a .mh:first-child {
+  margin-top: 0;
+}
+.m.a .mli {
+  display: flex;
+  gap: 0.5em;
+  margin: 0.22em 0;
+}
+.m.a .mb {
+  flex: none;
+  font-weight: 600;
+  color: var(--ac);
+}
+.m.a .mq {
+  margin: 0.45em 0;
+  padding: 0.35em 0.75em;
+  border-inline-start: 3px solid var(--ac);
+  background: var(--hv);
+  border-radius: 6px;
+}
+.m.a .mhr {
+  border: 0;
+  border-top: 1px solid var(--bd);
+  margin: 0.7em 0;
+}
+.m.a .msp {
+  height: 0.45em;
+}
+.m.a code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  padding: 0.1em 0.35em;
+  border-radius: 6px;
+  background: var(--hv);
+  border: 1px solid var(--bd);
+}
+.m.a .mtbl {
+  margin: 0.65em 0;
+  overflow-x: auto;
+  border: 1px solid var(--bd);
+  border-radius: 12px;
+  background: var(--card);
+}
+.m.a table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88em;
+  line-height: 1.45;
+}
+.m.a th,
+.m.a td {
+  padding: 8px 11px;
+  border-bottom: 1px solid var(--bd);
+  border-inline-end: 1px solid var(--bd);
+  text-align: start;
+  vertical-align: top;
+}
+.m.a th:last-child,
+.m.a td:last-child {
+  border-inline-end: 0;
+}
+.m.a tr:last-child td {
+  border-bottom: 0;
+}
+.m.a th {
+  background: var(--hv);
+  font-weight: 600;
+}
+.m.a tr:nth-child(even) td {
+  background: rgba(127, 127, 127, 0.04);
 }

@@ -35,16 +35,26 @@
 
   /* ---------- providers: add one here ---------- */
   const P = {
-    groq: {
-      n: "Groq",
-      url: "https://api.groq.com/openai/v1/chat/completions",
-      m: ["openai/gpt-oss-20b", "openai/gpt-oss-120b"],
-      x: (m) => (m.includes("gpt-oss") ? { reasoning_effort: "low" } : {}),
-    },
     gemini: {
       n: "Gemini",
       url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-      m: ["gemini-flash-latest", "gemini-flash-lite-latest"],
+      m: ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"],
+      x: () => ({}),
+    },
+    cerebras: {
+      n: "Cerebras",
+      url: "https://api.cerebras.ai/v1/chat/completions",
+      m: ["gpt-oss-120b", "qwen-3.8-27b"],
+      x: () => ({}),
+    },
+    openrouter: {
+      n: "OpenRouter",
+      url: "https://openrouter.ai/api/v1/chat/completions",
+      m: [
+        "openrouter/free",
+        "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "google/gemma-4-31b-it:free",
+      ],
       x: () => ({}),
     },
     mistral: {
@@ -53,21 +63,15 @@
       m: ["mistral-small-latest"],
       x: () => ({}),
     },
-    openrouter: {
-      n: "OpenRouter",
-      url: "https://openrouter.ai/api/v1/chat/completions",
-      m: ["meta-llama/llama-3.3-70b-instruct:free"],
-      x: () => ({}),
-    },
-    cerebras: {
-      n: "Cerebras",
-      url: "https://api.cerebras.ai/v1/chat/completions",
-      m: ["gpt-oss-120b", "llama3.1-8b"],
-      x: () => ({}),
+    groq: {
+      n: "Groq",
+      url: "https://api.groq.com/openai/v1/chat/completions",
+      m: ["openai/gpt-oss-120b", "openai/gpt-oss-20b"],
+      x: (m) => (m.includes("gpt-oss") ? { reasoning_effort: "medium" } : {}),
     },
   };
   let set = Object.assign(
-      { lang: "English", model: "groq|openai/gpt-oss-20b", mode: 0, remember: true },
+      { lang: "English", model: "gemini|gemini-3.8-flash", mode: 0, remember: true },
       LS.g("pra_set", {}),
     ),
     extra = LS.g("pra_models", []);
@@ -119,7 +123,7 @@
   };
   $("#am").onclick = () => {
     const v = prompt(
-      "Provider:model id\nProviders: " + Object.keys(P).join(", ") + "\nExample: groq:openai/gpt-oss-20b",
+      "Provider:model id\nProviders: " + Object.keys(P).join(", ") + "\nExample: gemini:gemini-3.8-flash",
     );
     if (!v) return;
     const i = v.indexOf(":"),
@@ -134,7 +138,7 @@
   };
 
   /* ---------- AI ---------- */
-  async function stream(p, model, msgs, onTok, signal, mt = 900) {
+  async function stream(p, model, msgs, onTok, signal, mt = 1600) {
     let r;
     try {
       r = await fetch(P[p].url, {
@@ -198,18 +202,124 @@
     return n + ": " + (s ? "error " + s + " " : "") + (e.msg || "").slice(0, 120);
   }
 
+  /* ---------- markdown & table preview renderer ---------- */
+  function inlineMd(s) {
+    return s
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/&lt;br\s*\/?&gt;/gi, "<br>")
+      .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>");
+  }
+  function isPipeRow(ln) {
+    const t = ln.trim();
+    if (!t.includes("|")) return false;
+    return t.startsWith("|") || (t.match(/\|/g) || []).length >= 2;
+  }
+  function isSepRow(ln) {
+    return /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?$/.test(ln.trim());
+  }
+  function tableCells(ln) {
+    let s = ln.trim();
+    if (s.startsWith("|")) s = s.slice(1);
+    if (s.endsWith("|")) s = s.slice(0, -1);
+    return s
+      .replace(/\\\|/g, "\u0000")
+      .split("|")
+      .map((c) => c.replace(/\u0000/g, "|").trim());
+  }
+  function renderTable(rows) {
+    const clean = rows.filter((r) => !isSepRow(r));
+    if (!clean.length) return "";
+    const parsed = clean.map(tableCells);
+    const cols = Math.max(...parsed.map((r) => r.length));
+    const head = parsed[0];
+    let html = '<div class="mtbl" dir="auto"><table><thead><tr>';
+    for (let c = 0; c < cols; c++) html += "<th>" + inlineMd(head[c] || "") + "</th>";
+    html += "</tr></thead>";
+    if (parsed.length > 1) {
+      html += "<tbody>";
+      for (let r = 1; r < parsed.length; r++) {
+        html += "<tr>";
+        for (let c = 0; c < cols; c++) html += "<td>" + inlineMd(parsed[r][c] || "") + "</td>";
+        html += "</tr>";
+      }
+      html += "</tbody>";
+    }
+    return html + "</table></div>";
+  }
+  function renderMd(raw) {
+    const lines = String(raw).split(/\r?\n/);
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+      const t = lines[i].trim();
+      if (!t) {
+        out.push('<div class="msp"></div>');
+        continue;
+      }
+      if (isPipeRow(t)) {
+        const block = [lines[i]];
+        while (i + 1 < lines.length && isPipeRow(lines[i + 1])) block.push(lines[++i]);
+        out.push(renderTable(block));
+        continue;
+      }
+      if (/^([-*_]){3,}$/.test(t)) {
+        out.push('<hr class="mhr" />');
+        continue;
+      }
+      const h = t.match(/^#{1,4}\s+(.*)$/);
+      if (h) {
+        out.push('<div class="mh" dir="auto">' + inlineMd(h[1]) + "</div>");
+        continue;
+      }
+      const ul = t.match(/^[-*•]\s+(.*)$/);
+      if (ul) {
+        out.push(
+          '<div class="mli" dir="auto"><span class="mb">•</span><span>' +
+            inlineMd(ul[1]) +
+            "</span></div>",
+        );
+        continue;
+      }
+      const ol = t.match(/^(\d+[.)])\s+(.*)$/);
+      if (ol) {
+        out.push(
+          '<div class="mli" dir="auto"><span class="mb">' +
+            ol[1] +
+            "</span><span>" +
+            inlineMd(ol[2]) +
+            "</span></div>",
+        );
+        continue;
+      }
+      const bq = t.match(/^>\s?(.*)$/);
+      if (bq) {
+        out.push('<div class="mq" dir="auto">' + inlineMd(bq[1]) + "</div>");
+        continue;
+      }
+      out.push('<div class="mp" dir="auto">' + inlineMd(t) + "</div>");
+    }
+    return out.join("");
+  }
+
   let hist = [],
     ctrl,
     cache = new Map(),
+    blocked = new Set(),
     sel = "";
   const msgs = $("#msgs");
   function push(c, t) {
     const d = document.createElement("div");
     d.className = "m " + c;
     d.dir = "auto";
-    d.textContent = t;
+    d.dataset.raw = t;
+    if (c === "a" && t !== "…") d.innerHTML = renderMd(t);
+    else d.textContent = t;
     msgs.append(d);
-    msgs.scrollTop = msgs.scrollHeight;
+    if (c === "u") msgs.scrollTop = msgs.scrollHeight;
+    else d.scrollIntoView({ block: "start", behavior: "smooth" });
     return d;
   }
   function meta(b, t) {
@@ -223,7 +333,7 @@
     c.append($("#tpl-copy").content.cloneNode(true));
     c.onclick = () => {
       try {
-        navigator.clipboard.writeText(b.textContent);
+        navigator.clipboard.writeText(b.dataset.raw || b.innerText);
         toast("Copied");
       } catch (e) {}
     };
@@ -239,24 +349,32 @@
     if (ck && cache.has(ck)) {
       const t = cache.get(ck);
       b.classList.remove("typing");
-      b.textContent = t;
+      b.dataset.raw = t;
+      b.innerHTML = renderMd(t);
+      b.scrollIntoView({ block: "start", behavior: "smooth" });
       hist.push({ role: "assistant", content: t });
       meta(b, "cached");
       return;
     }
     const [p0, m0] = set.model.split("|");
-    const order = [p0, ...Object.keys(P).filter((p) => p !== p0)].filter((p) => keys[p]);
-    if (!order.length) {
+    const active = [p0, ...Object.keys(P).filter((p) => p !== p0)].filter((p) => keys[p]);
+    if (!active.length) {
       b.classList.remove("typing");
       b.textContent = "Add an API key first (Keys).";
       return openKeys();
+    }
+    let order = active.filter((p) => !blocked.has(p));
+    if (!order.length) {
+      blocked.clear();
+      order = active;
     }
     const ms = [{ role: "system", content: SYS(set.lang) }, ...hist.slice(-12)];
     const errs = [];
     for (const p of order) {
       const m = p === p0 ? m0 : P[p].m[0];
       for (let t = 0; t < 2; t++) {
-        let out = "";
+        let out = "",
+          first = true;
         try {
           const got = await stream(
             p,
@@ -265,8 +383,12 @@
             (k) => {
               out += k;
               b.classList.remove("typing");
-              b.textContent = out;
-              msgs.scrollTop = msgs.scrollHeight;
+              b.dataset.raw = out;
+              b.innerHTML = renderMd(out);
+              if (first) {
+                first = false;
+                b.scrollIntoView({ block: "start", behavior: "smooth" });
+              }
             },
             sig,
           );
@@ -284,6 +406,7 @@
             await sleep(1500);
             continue;
           }
+          if (e.net) blocked.add(p);
           errs.push(friendly(p, e));
           break;
         }
@@ -296,57 +419,57 @@
     " Keep every medical and scientific term (disease, syndrome, anatomy, physiology, drug, test, abbreviation) exactly in its original French, English, or Latin form as written in the text—never alter or transliterate those terms. Write all surrounding explanations, connectors, and everyday phrasing in simple, natural " +
     l +
     ".";
-  const PLAIN =
-    " Plain text only: never use markdown symbols (no **, no *, no #). Use clean line breaks, numbering (1., 2.), dashes (-), or arrows (→) for structure.";
+  const FMT =
+    " Format cleanly with **bold** for key concepts and labels, ### for section titles when helpful, bullet points (-), numbered steps (1., 2.), arrows (→) for cause-and-effect chains, and Markdown tables when comparing items.";
   const SYS = (l) =>
     "You are a calm, pedagogical medical study assistant helping a medical student deeply understand concepts before memorizing them. Answer in " +
     l +
     "." +
     TERM(l) +
     " Explain clearly in everyday language, follow the exact order of the source text, use smooth logical transitions between ideas, and never invent facts." +
-    PLAIN;
+    FMT;
   const AP = {
     translate: (l) =>
       "Translate the following text into natural, fluent " +
       l +
-      " so it reads smoothly and preserves the exact medical meaning, sentence order, and logical transitions between ideas—not a rigid word-for-word translation. If the selection is a single medical term or short clinical phrase, first give its accurate contextual medical translation in " +
+      " so it reads smoothly and preserves the exact medical meaning, sentence order, and logical transitions between ideas—not a rigid word-for-word translation. If the selection is a single medical term or short clinical phrase, first give its accurate contextual medical translation in **bold** in " +
       l +
       ", then on a new line briefly explain in " +
       l +
       " what it refers to in this medical context and why it takes this specific meaning rather than a general everyday meaning, while keeping the original French, English, or Latin term visible. If the selection is a full sentence or passage, translate it naturally into " +
       l +
       " while keeping every original French, English, or Latin medical term intact alongside or inside the sentence. Keep drug names, doses, units, and numbers exact." +
-      PLAIN,
+      FMT,
     explain: (l) =>
       "Explain the following text thoroughly in simple, clear " +
       l +
       " so a medical student truly understands the concept. Start with the main idea in plain words, clarify difficult terms or nuances in their actual context, and use smooth transitions to show how one idea leads to the next. Whenever relevant, trace the logical chain of cause → mechanism → consequence. Preserve the order of the text and give enough detail to make it crystal clear without adding unrelated filler." +
       TERM(l) +
-      PLAIN,
+      FMT,
     define: (l) =>
       "Identify the key medical term(s) in the following text and explain them in " +
       l +
-      ". Keep each term in its exact original French, English, or Latin form, then clearly explain what it means in this specific context, how it works, and why it matters clinically or physiologically." +
+      ". Keep each term in its exact original French, English, or Latin form in **bold**, then clearly explain what it means in this specific context, how it works, and why it matters clinically or physiologically." +
       TERM(l) +
-      PLAIN,
+      FMT,
     summarize: (l) =>
       "Summarize the following text in " +
       l +
       " while preserving all important medical facts, mechanisms, conditions, and distinctions instead of over-compressing into vague bullets. Follow the exact order of the text and connect the points with clear, natural transitions." +
       TERM(l) +
-      PLAIN,
+      FMT,
     page: (l) =>
       "Turn this page into a clear, structured study explanation in " +
       l +
       " that strictly follows the original order and sections of the course page. Preserve all important medical concepts, classifications, and cause → mechanism → consequence links, using smooth transitions so the page reads like a coherent, easy-to-follow lesson." +
       TERM(l) +
-      PLAIN,
+      FMT,
     terms: (l) =>
-      "List the key medical and scientific terms from this page in the order they appear, keeping each term in its exact original French, English, or Latin form, followed by a clear contextual explanation in " +
+      "List the key medical and scientific terms from this page in the order they appear, keeping each term in its exact original French, English, or Latin form in **bold**, followed by a clear contextual explanation in " +
       l +
       " of what it means here and its functional or clinical role." +
       TERM(l) +
-      PLAIN,
+      FMT,
   };
   function setQuote(t) {
     const q = $("#quote");

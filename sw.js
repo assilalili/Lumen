@@ -1,5 +1,5 @@
 /* Lumen – service worker: offline app shell, same-origin files only. */
-const CACHE = 'lumen-v4';
+const CACHE = 'lumen-v5';
 const SHELL = [
   './',
   'index.html',
